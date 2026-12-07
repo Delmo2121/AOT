@@ -76,6 +76,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let wallHpChangeTimers = {}; // Aggiunto per i danni alle mura
     let allEventCards = [];
     let currentEventCard = null;
+    let selectedCell = null;           // cella selezionata (tap per spostare, solo touch)
 
     const titanTypes = ['Puro', 'Anomalo', 'Mutaforma'];
     const dataColor = {
@@ -291,8 +292,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     <span class="${hpClass}">${escapeHTML(unit.name)} (HP: ${unit.hp > 0 ? unit.hp : 'Morto'})</span>
                 </div>
                 <div class="hp-controls">
-                    <button class="hp-change btn" data-id="${unit.id}" data-type="${type}" data-amount="-1" ${unit.hp <= 0 ? 'disabled' : ''}>-</button>
-                    <button class="hp-change btn" data-id="${unit.id}" data-type="${type}" data-amount="1">+</button>
+                    <button class="hp-change btn" data-id="${unit.id}" data-type="${type}" data-amount="-1" aria-label="Diminuisci HP" ${unit.hp <= 0 ? 'disabled' : ''}>-</button>
+                    <button class="hp-change btn" data-id="${unit.id}" data-type="${type}" data-amount="1" aria-label="Aumenta HP">+</button>
                     <button class="mission-button btn ${unit.onMission ? 'on-mission' : ''}" data-id="${unit.id}" data-type="${type}" ${unit.hp <= 0 ? 'disabled' : ''}>
                         ${unit.onMission ? 'Rimuovi' : 'Invia'}
                     </button>
@@ -331,14 +332,14 @@ document.addEventListener('DOMContentLoaded', () => {
             const hpClass = getHpStatusClass(unit.hp, unit.initialHp);
             card.className = `unit-card ${unit.type === 'commander' ? 'commander' : ''}`;
             card.innerHTML = `
-                <button class="remove-from-mission-btn" data-id="${unit.id}" data-type="${unit.type}">&times;</button>
+                <button class="remove-from-mission-btn" data-id="${unit.id}" data-type="${unit.type}" aria-label="Rimuovi dalla missione">&times;</button>
                 <img src="${escapeHTML(unit.imageUrl)}" alt="${escapeHTML(unit.name)}" class="unit-image" loading="lazy" decoding="async" width="60" height="60" onerror="this.onerror=null;this.src='https://placehold.co/60x60/cccccc/000000?text=IMG';">
                 <div class="name">${escapeHTML(unit.name)}</div>
                 <div class="stat-row">
                     <div class="controls">
-                        <button class="hp-change btn" data-id="${unit.id}" data-type="${unit.type}" data-amount="-1">-</button>
+                        <button class="hp-change btn" data-id="${unit.id}" data-type="${unit.type}" data-amount="-1" aria-label="Diminuisci HP">-</button>
                         <span class="label hp ${hpClass}">${unit.hp}</span>
-                        <button class="hp-change btn" data-id="${unit.id}" data-type="${unit.type}" data-amount="1">+</button>
+                        <button class="hp-change btn" data-id="${unit.id}" data-type="${unit.type}" data-amount="1" aria-label="Aumenta HP">+</button>
                     </div>
                 </div>`;
             missionFrag.appendChild(card);
@@ -383,21 +384,21 @@ document.addEventListener('DOMContentLoaded', () => {
             card.className = `unit-card ${isDead ? 'titan-dead' : `titan-${titan.type.toLowerCase()}`}`;
 
             card.innerHTML = `
-                <button class="remove-titan-btn" data-id="${titan.id}">&times;</button>
+                <button class="remove-titan-btn" data-id="${titan.id}" aria-label="Rimuovi gigante">&times;</button>
                 <div class="name">${isDead ? 'Sconfitto' : escapeHTML(titan.name)}</div>
                 <button class="titan-type-switcher" data-id="${titan.id}" ${isDead ? 'disabled' : ''}>${titan.type}</button>
                 <div class="stat-row">
                     <div class="controls">
-                        <button class="hp-change btn" data-id="${titan.id}" data-type="titan" data-amount="-1" ${isDead ? 'disabled' : ''}>-</button>
+                        <button class="hp-change btn" data-id="${titan.id}" data-type="titan" data-amount="-1" aria-label="Diminuisci HP" ${isDead ? 'disabled' : ''}>-</button>
                         <span class="label hp ${hpClass}">${titan.hp}</span>
-                        <button class="hp-change btn" data-id="${titan.id}" data-type="titan" data-amount="1" ${isDead ? 'disabled' : ''}>+</button>
+                        <button class="hp-change btn" data-id="${titan.id}" data-type="titan" data-amount="1" aria-label="Aumenta HP" ${isDead ? 'disabled' : ''}>+</button>
                     </div>
                 </div>
                  <div class="stat-row">
                     <div class="controls">
-                        <button class="cooldown-change btn" data-id="${titan.id}" data-amount="-1">-</button>
+                        <button class="cooldown-change btn" data-id="${titan.id}" data-amount="-1" aria-label="Diminuisci ricarica">-</button>
                         <span class="label">R:${titan.cooldown}</span>
-                        <button class="cooldown-change btn" data-id="${titan.id}" data-amount="1">+</button>
+                        <button class="cooldown-change btn" data-id="${titan.id}" data-amount="1" aria-label="Aumenta ricarica">+</button>
                     </div>
                 </div>`;
             titanFrag.appendChild(card);
@@ -531,7 +532,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderTitans();
         renderLog();
         updateDeckCount();
-        renderGrid(elements.hexGrid, 8, 6, gameState.spawns);
+        refreshGridIfVisible();
     };
 
     // --- FIX: Aggiunto updateAllUIElements() per aggiornare la vista ---
@@ -587,7 +588,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
         renderTitans();
-        renderGrid(elements.hexGrid, 8, 6, gameState.spawns);
+        refreshGridIfVisible();
         saveGameState();
     };
 
@@ -644,7 +645,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         addLogEntry(`${spawnObj.name} è apparso. In ${roll6x} - ${roll6y} `, 'info');
         renderTitans();
-        renderGrid(elements.hexGrid, 8, 6, gameState.spawns);
+        refreshGridIfVisible();
         saveGameState();
 
         let url = './assets/flash_effect_sound.mp3';
@@ -986,7 +987,15 @@ document.addEventListener('DOMContentLoaded', () => {
         saveGameState();
     };
 
+    /* La griglia (48 esagoni) si ridisegna solo se il popup è aperto; all'apertura viene rigenerata */
+    function refreshGridIfVisible() {
+        if (elements.gridPopup && elements.gridPopup.classList.contains('show')) {
+            renderGrid(elements.hexGrid, 8, 6, gameState.spawns);
+        }
+    }
+
     function renderGrid(container, rows = 8, cols = 6, occupancy = []) {
+        hideTooltip();   // l'esagono sotto il mouse viene sostituito: evita tooltip "fantasma"
         // mappa (row,col) -> unità, costruita una sola volta per render
         const occKey = (r, c) => `${r},${c}`;
         const occMap = new Map(occupancy.map(s => [occKey(s.row, s.col), s]));
@@ -1011,6 +1020,7 @@ document.addEventListener('DOMContentLoaded', () => {
         hex.className = "hexagon";
         hex.dataset.row = row;
         hex.dataset.col = col;
+        if (selectedCell && selectedCell.row === row && selectedCell.col === col) hex.classList.add('selected');
 
         if (!unit) {
             hex.classList.add("is-empty");
@@ -1086,6 +1096,22 @@ document.addEventListener('DOMContentLoaded', () => {
             handleDrop(payload, target);
         });
 
+        // Touch: il drag & drop HTML5 non è affidabile sui dispositivi senza mouse.
+        // Tocca un'unità per selezionarla, poi tocca la cella di destinazione (sposta o scambia).
+        hex.addEventListener("click", () => {
+            if (!window.matchMedia('(hover: none)').matches) return;   // con il mouse resta il drag & drop
+            if (!selectedCell) {
+                if (!getUnitAt(row, col)) return;
+                selectedCell = { row, col };
+                hex.classList.add('selected');
+                return;
+            }
+            const from = selectedCell;
+            selectedCell = null;
+            if (from.row === row && from.col === col) { hex.classList.remove('selected'); return; }
+            handleDrop({ type: "from-cell", unitId: getUnitAt(from.row, from.col), from }, { row, col });
+        });
+
         return hex;
     }
 
@@ -1100,6 +1126,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // sposta o scambia
             moveOrSwapCells(from, target);
             renderGrid(elements.hexGrid, 8, 6, gameState.spawns);
+            saveGameState();   // le posizioni ora vengono salvate anche dopo uno spostamento
         }
     }
 
@@ -1140,11 +1167,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     /** Costruisce l'HTML del tooltip per un'unità */
     function getUnitTooltipHTML(unit) {
-        const name = unit.name ?? "Unità";
-        const sub = unit.subtitle ?? "";
-        const hp = unit.hp ?? "—";
-        const atk = unit.atk ?? "—";
-        const abi = unit.skill ?? "Nessuna";
+        const name = escapeHTML(unit.name ?? "Unità");
+        const sub = escapeHTML(unit.subtitle ?? "");
+        const hp = escapeHTML(unit.hp ?? "—");
+        const atk = escapeHTML(unit.atk ?? "—");
+        const abi = escapeHTML(unit.skill ?? "Nessuna");
         // NB: contenuto generato da dati interni, non da input utente → ok innerHTML
         return `
     <div class="tt-title">${name}</div>
@@ -1191,12 +1218,22 @@ document.addEventListener('DOMContentLoaded', () => {
     async function main() {
         const url = './assets/risorsa_audio_avvio_app.mp3';
         const audioService = new AudioService();
+        // Il database si scarica mentre l'utente legge la schermata iniziale
+        const dbReady = loadDB();
+        dbReady.catch(() => { });
         const proceeded = await StartOverlayView.show();
         if (!proceeded) return;
         const backgroundSound = await audioService.play(url, { loop: true, volume: 1 });
         gameSoundTrack.backgroundSound = backgroundSound;
 
-        await loadDB();
+        try {
+            await dbReady;
+        } catch (err) {
+            console.error(err);
+            document.body.insertAdjacentHTML('afterbegin',
+                '<p role="alert" style="position:fixed;inset:0 0 auto 0;z-index:99999;margin:0;padding:1rem;background:#9b2c2c;color:#fff;text-align:center;">Impossibile caricare i dati di gioco (aot_db.json). Controlla la connessione e ricarica la pagina.</p>');
+            return;
+        }
 
         loadGameState();
         initializeEventDeck();
@@ -1204,13 +1241,20 @@ document.addEventListener('DOMContentLoaded', () => {
         startMissionTimer();
 
         const setupPopup = (openBtn, closeBtn, popupEl) => {
-            if (openBtn) openBtn.addEventListener('click', () => { popupEl.classList.add('show'); renderOpenPopupLists(); });
-            if (closeBtn) closeBtn.addEventListener('click', () => popupEl.classList.remove('show'));
+            if (!popupEl) return;
+            const close = () => popupEl.classList.remove('show');
+            if (openBtn) openBtn.addEventListener('click', () => { popupEl.classList.add('show'); renderOpenPopupLists(); refreshGridIfVisible(); });
+            if (closeBtn) closeBtn.addEventListener('click', close);
+            popupEl.addEventListener('click', (e) => { if (e.target === popupEl) close(); });   // clic sullo sfondo
         };
         setupPopup(elements.openRecruitsPopupBtn, elements.closeRecruitsPopupBtn, elements.recruitsPopup);
         setupPopup(elements.openCommandersPopupBtn, elements.closeCommandersPopupBtn, elements.commandersPopup);
         setupPopup(elements.openGridPopup, elements.closeGridPopup, elements.gridPopup);
-        setupPopup(elements.logPanelTrigger, elements.closeLogPanel, elements.logPanel);
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            [elements.gridPopup, elements.recruitsPopup, elements.commandersPopup, elements.resetConfirmModal]
+                .forEach(el => el && el.classList.remove('show'));
+        });
 
         elements.moraleSlider.addEventListener('input', () => { updateMorale(); saveGameState(); });
         elements.xpSlider.addEventListener('input', () => { updateXP(); saveGameState(); });
