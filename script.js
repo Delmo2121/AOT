@@ -1,4 +1,5 @@
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+const escapeHTML = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 class AudioService {
     /** @param {string} url @param {{loop?:boolean, volume?:number}} [opts] */
     async play(url, opts = {}) {
@@ -27,29 +28,31 @@ class StartOverlayView {
             overlay.style.cssText = `position:fixed; inset:0; background:rgba(0,0,0,.85); backdrop-filter: blur(2px) saturate(.9); display:grid; place-items:center; z-index:999999; transition:opacity .2s; opacity:0;`;
             const modal = document.createElement('div');
             modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true');
-            modal.style.cssText = `width:min(560px,92vw); background:linear-gradient(180deg,#121421,#171a2b); color:#e7e9ef; border:1px solid #2a2e45; border-radius:16px; padding:20px 20px 84px; box-shadow:0 16px 48px rgba(0,0,0,.45); transform:translateY(8px); transition:transform .2s, opacity .2s; opacity:0; position:relative;`;
+            modal.style.cssText = `width:min(560px,92vw); background:linear-gradient(180deg,#121421,#171a2b); color:#e7e9ef; border:1px solid #2a2e45; border-radius:16px; padding:20px;max-height:92vh;overflow:auto; box-shadow:0 16px 48px rgba(0,0,0,.45); transform:translateY(8px); transition:transform .2s, opacity .2s; opacity:0; position:relative;`;
             const accent = '#c53030';
             modal.innerHTML = `
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
           <div style="width:6px;height:28px;border-radius:4px;background:${accent};box-shadow:0 0 0 1px rgba(0,0,0,.25) inset;"></div>
           <h2 style="margin:0;font-size:22px;letter-spacing:.3px;">${title}</h2>
         </div>
-        ${imageUrl ? `<img src="${imageUrl}" alt="${imageAlt}" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.35);outline:1px solid rgba(255,255,255,.06);margin-bottom:14px;" onerror="this.style.display='none'">` : ''}
-        <p style="margin:0;opacity:.95;">${message}</p>
-        <button id="start-cancel" style="position:absolute;left:20px;bottom:20px;padding:10px 14px;border-radius:10px;border:1px solid #2a2e45;background:#1d2240;color:#e7e9ef;cursor:pointer;">${cancelText}</button>
-        <button id="start-confirm" style="position:absolute;right:20px;bottom:20px;padding:10px 14px;border-radius:10px;border:none;background:${accent};color:#fff;cursor:pointer;">${confirmText}</button>
+        ${imageUrl ? `<img src="${imageUrl}" alt="${imageAlt}" decoding="async" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.35);outline:1px solid rgba(255,255,255,.06);margin-bottom:14px;" onerror="this.style.display='none'">` : ''}
+        <p style="margin:0 0 16px;opacity:.95;">${message}</p>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;">
+          <button id="start-cancel" style="flex:1 1 200px;padding:10px 14px;border-radius:10px;border:1px solid #2a2e45;background:#1d2240;color:#e7e9ef;cursor:pointer;">${cancelText}</button>
+          <button id="start-confirm" style="flex:1 1 200px;padding:10px 14px;border-radius:10px;border:none;background:${accent};color:#fff;cursor:pointer;">${confirmText}</button>
+        </div>
       `;
             overlay.appendChild(modal); document.body.appendChild(overlay);
             const prevOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
             requestAnimationFrame(() => { overlay.style.opacity = '1'; modal.style.opacity = '1'; modal.style.transform = 'translateY(0)'; });
 
-            const cleanup = (res) => { document.body.style.overflow = prevOverflow; overlay.remove(); resolve(res); };
-            const onKey = (e) => { if (e.key === 'Escape') cleanup(false); if (e.key === 'Enter') confirm.click(); };
+            const cleanup = (res) => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prevOverflow; overlay.remove(); resolve(res); };
+            const onKey = (e) => { if (e.key === 'Escape') cleanup(false); else if (e.key === 'Enter' && document.activeElement !== cancel) confirm.click(); };
             const confirm = modal.querySelector('#start-confirm');
             const cancel = modal.querySelector('#start-cancel');
             cancel.addEventListener('click', () => cleanup(false));
             confirm.addEventListener('click', () => cleanup(true));
-            document.addEventListener('keydown', onKey, { once: true });
+            document.addEventListener('keydown', onKey);
             setTimeout(() => confirm.focus(), 0);
         });
     }
@@ -180,7 +183,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const renderLog = () => {
         elements.logEntries.innerHTML = gameState.logData.map(entry =>
-            `<p class="log-${entry.type}"><strong>[${entry.time}]</strong> ${entry.message}</p>`
+            `<p class="log-${entry.type}"><strong>[${entry.time}]</strong> ${escapeHTML(entry.message)}</p>`
         ).join('');
     };
 
@@ -276,7 +279,6 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const renderUnitListInPopup = (listElement, data, type) => {
-        listElement.innerHTML = '';
         const living = data.filter(u => u.hp > 0).sort((a, b) => a.name.localeCompare(b.name));
         const dead = data.filter(u => u.hp <= 0).sort((a, b) => a.name.localeCompare(b.name));
 
@@ -285,8 +287,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const hpClass = getHpStatusClass(unit.hp, unit.initialHp);
             li.innerHTML = `
                 <div class="unit-info-popup">
-                    <img src="${unit.imageUrl}" alt="${unit.name}" class="unit-image-popup" onerror="this.onerror=null;this.src='https://placehold.co/60x60/cccccc/000000?text=IMG';">
-                    <span class="${hpClass}">${unit.name} (HP: ${unit.hp > 0 ? unit.hp : 'Morto'})</span>
+                    <img src="${escapeHTML(unit.imageUrl)}" alt="${escapeHTML(unit.name)}" class="unit-image-popup" loading="lazy" decoding="async" width="60" height="60" onerror="this.onerror=null;this.src='https://placehold.co/60x60/cccccc/000000?text=IMG';">
+                    <span class="${hpClass}">${escapeHTML(unit.name)} (HP: ${unit.hp > 0 ? unit.hp : 'Morto'})</span>
                 </div>
                 <div class="hp-controls">
                     <button class="hp-change btn" data-id="${unit.id}" data-type="${type}" data-amount="-1" ${unit.hp <= 0 ? 'disabled' : ''}>-</button>
@@ -298,13 +300,15 @@ document.addEventListener('DOMContentLoaded', () => {
             return li;
         };
 
-        living.forEach(unit => listElement.appendChild(createLi(unit)));
+        const frag = document.createDocumentFragment();
+        living.forEach(unit => frag.appendChild(createLi(unit)));
         if (dead.length > 0 && living.length > 0) {
             const separator = document.createElement('li');
             separator.innerHTML = `<hr style="width:100%; border-color: var(--background-lighter); margin: 0.5rem 0;">`;
-            listElement.appendChild(separator);
+            frag.appendChild(separator);
         }
-        dead.forEach(unit => listElement.appendChild(createLi(unit)));
+        dead.forEach(unit => frag.appendChild(createLi(unit)));
+        listElement.replaceChildren(frag);
     };
 
     const updateMissionView = () => {
@@ -314,7 +318,6 @@ document.addEventListener('DOMContentLoaded', () => {
         elements.missionRewardText.textContent = currentMission.reward;
         elements.missionEventText.textContent = currentMission.event;
 
-        elements.missionUnitsGrid.innerHTML = '';
         const onMissionUnits = [...gameState.recruitsData, ...gameState.commandersData].filter(u => u.onMission && u.hp > 0);
 
         if (onMissionUnits.length === 0) {
@@ -322,14 +325,15 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
+        const missionFrag = document.createDocumentFragment();
         onMissionUnits.forEach(unit => {
             const card = document.createElement('div');
             const hpClass = getHpStatusClass(unit.hp, unit.initialHp);
             card.className = `unit-card ${unit.type === 'commander' ? 'commander' : ''}`;
             card.innerHTML = `
                 <button class="remove-from-mission-btn" data-id="${unit.id}" data-type="${unit.type}">&times;</button>
-                <img src="${unit.imageUrl}" alt="${unit.name}" class="unit-image" onerror="this.onerror=null;this.src='https://placehold.co/60x60/cccccc/000000?text=IMG';">
-                <div class="name">${unit.name}</div>
+                <img src="${escapeHTML(unit.imageUrl)}" alt="${escapeHTML(unit.name)}" class="unit-image" loading="lazy" decoding="async" width="60" height="60" onerror="this.onerror=null;this.src='https://placehold.co/60x60/cccccc/000000?text=IMG';">
+                <div class="name">${escapeHTML(unit.name)}</div>
                 <div class="stat-row">
                     <div class="controls">
                         <button class="hp-change btn" data-id="${unit.id}" data-type="${unit.type}" data-amount="-1">-</button>
@@ -337,8 +341,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         <button class="hp-change btn" data-id="${unit.id}" data-type="${unit.type}" data-amount="1">+</button>
                     </div>
                 </div>`;
-            elements.missionUnitsGrid.appendChild(card);
+            missionFrag.appendChild(card);
         });
+        elements.missionUnitsGrid.replaceChildren(missionFrag);
     };
 
     const renderTitanSpawnLegend = () => {
@@ -357,13 +362,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const m = currentSpawnData['Mutaforma'].min === 20 ? currentSpawnData['Mutaforma'].min : currentSpawnData['Mutaforma'].min + "-" + currentSpawnData['Mutaforma'].max;
         legend.innerHTML = `
             <div style="display:flex; align-items:center; gap: 0.25rem;"><div style="width:1rem; height:1rem; border-radius:50%; background-color:#a0aec0;"></div><span>${currentSpawnData['Puro'].min}-${currentSpawnData['Puro'].max}</span></div>
-            <div style="display:flex; align-items:center; gap: 0.25rem;"><div style="width:1rem; height:1rem; border-radius:50%; background-color:#ecc94b;"></div><span>${currentSpawnData['Anomalo'].min}-${currentSpawnData['Puro'].max}</span></div>
+            <div style="display:flex; align-items:center; gap: 0.25rem;"><div style="width:1rem; height:1rem; border-radius:50%; background-color:#ecc94b;"></div><span>${currentSpawnData['Anomalo'].min}-${currentSpawnData['Anomalo'].max}</span></div>
             <div style="display:flex; align-items:center; gap: 0.25rem;"><div style="width:1rem; height:1rem; border-radius:50%; background-color:#f56565;"></div><span>${m}</span></div>
         `;
     };
 
     const renderTitans = () => {
-        elements.titanGrid.innerHTML = '';
         const allTitans = [...gameState.titansData];
 
         if (allTitans.length === 0) {
@@ -371,6 +375,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
+        const titanFrag = document.createDocumentFragment();
         allTitans.forEach(titan => {
             const card = document.createElement('div');
             const isDead = titan.hp <= 0;
@@ -379,7 +384,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             card.innerHTML = `
                 <button class="remove-titan-btn" data-id="${titan.id}">&times;</button>
-                <div class="name">${isDead ? 'Sconfitto' : titan.name}</div>
+                <div class="name">${isDead ? 'Sconfitto' : escapeHTML(titan.name)}</div>
                 <button class="titan-type-switcher" data-id="${titan.id}" ${isDead ? 'disabled' : ''}>${titan.type}</button>
                 <div class="stat-row">
                     <div class="controls">
@@ -395,8 +400,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         <button class="cooldown-change btn" data-id="${titan.id}" data-amount="1">+</button>
                     </div>
                 </div>`;
-            elements.titanGrid.appendChild(card);
+            titanFrag.appendChild(card);
         });
+        elements.titanGrid.replaceChildren(titanFrag);
     };
 
     const handleHpChange = (e) => {
@@ -509,11 +515,17 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
+    const renderOpenPopupLists = () => {
+        if (elements.recruitsPopup?.classList.contains('show'))
+            renderUnitListInPopup(elements.recruitsList, gameState.recruitsData, 'recruit');
+        if (elements.commandersPopup?.classList.contains('show'))
+            renderUnitListInPopup(elements.commandersList, gameState.commandersData, 'commander');
+    };
+
     const updateAllUIElements = () => {
         updateMorale();
         updateXP();
-        renderUnitListInPopup(elements.recruitsList, gameState.recruitsData, 'recruit');
-        renderUnitListInPopup(elements.commandersList, gameState.commandersData, 'commander');
+        renderOpenPopupLists();
         updateUnitCounts();
         updateMissionView();
         renderTitans();
@@ -537,7 +549,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (unit.onMission && type !== 'recruit') {
                 const url = './assets/commander_march_sound.mp3';
                 const audioService = new AudioService();
-                gameSoundTrack.backgroundSound.pause();
+                gameSoundTrack.backgroundSound?.pause();
                 const backgroundSound = await audioService.play(url, { loop: true, volume: 1 });
                 gameSoundTrack.backgroundSound = backgroundSound;
             }
@@ -568,9 +580,11 @@ document.addEventListener('DOMContentLoaded', () => {
         } else if (target.matches('.titan-type-switcher')) {
             const currentIndex = titanTypes.indexOf(titan.type);
             titan.type = titanTypes[(currentIndex + 1) % titanTypes.length];
-            titanOnGrid.name = titan.type;
-            titanOnGrid.color = dataColor[titan.type];
-            titanOnGrid.img = dataImg[titan.type];
+            if (titanOnGrid) {
+                titanOnGrid.name = titan.type;
+                titanOnGrid.color = dataColor[titan.type];
+                titanOnGrid.img = dataImg[titan.type];
+            }
         }
         renderTitans();
         renderGrid(elements.hexGrid, 8, 6, gameState.spawns);
@@ -640,12 +654,12 @@ document.addEventListener('DOMContentLoaded', () => {
             case "Anomalo":
                 flagLoop = true;
                 url = './assets/ape_titan_sound.mp3';
-                gameSoundTrack.backgroundSound.pause();
+                gameSoundTrack.backgroundSound?.pause();
                 break;
             case "Mutaforma":
                 flagLoop = true;
                 url = './assets/mutaform_sound.mp3';
-                gameSoundTrack.backgroundSound.pause();
+                gameSoundTrack.backgroundSound?.pause();
                 break
         }
 
@@ -706,16 +720,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const startMissionTimer = () => {
         clearInterval(missionTimerInterval);
-        let time = Number.isFinite(defaultMissionTimerSeconds) ? defaultMissionTimerSeconds : 20 * 60;
-        missionTimerInterval = setInterval(() => {
-            const minutes = Math.floor(time / 60);
-            let seconds = time % 60;
-            elements.missionTimer.textContent = `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
-            if (--time < 0) {
+        const total = Number.isFinite(defaultMissionTimerSeconds) ? defaultMissionTimerSeconds : 20 * 60;
+        const endAt = Date.now() + total * 1000;
+        let lastShown = null;
+        // Basato sull'orologio: nessuno slittamento quando la scheda è in background
+        const tick = () => {
+            const time = Math.ceil((endAt - Date.now()) / 1000);
+            if (time < 0) {
                 clearInterval(missionTimerInterval);
                 elements.missionTimer.textContent = "SCADUTO";
+                return;
             }
-        }, 1000);
+            if (time === lastShown) return;
+            lastShown = time;
+            const minutes = Math.floor(time / 60);
+            const seconds = time % 60;
+            elements.missionTimer.textContent = `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
+        };
+        tick();
+        missionTimerInterval = setInterval(tick, 500);
     };
 
     const restartMissionTimer = () => {
@@ -723,11 +746,21 @@ document.addEventListener('DOMContentLoaded', () => {
         addLogEntry("Timer della missione riavviato.", "mission");
     };
 
-    const saveGameState = () => {
+    let saveTimer = null;
+    const flushGameState = () => {
+        clearTimeout(saveTimer); saveTimer = null;
+        if (!elements.moraleSlider || !elements.xpSlider) return;
         gameState.morale = parseInt(elements.moraleSlider.value, 10);
         gameState.xp = parseInt(elements.xpSlider.value, 10);
-        localStorage.setItem('aotGameState', JSON.stringify(gameState));
+        try { localStorage.setItem('aotGameState', JSON.stringify(gameState)); } catch (e) { console.warn('Salvataggio non riuscito:', e); }
     };
+    // Salvataggio raggruppato: evita decine di JSON.stringify ravvicinati
+    const saveGameState = () => {
+        if (saveTimer) return;
+        saveTimer = setTimeout(flushGameState, 250);
+    };
+    window.addEventListener('pagehide', flushGameState);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flushGameState(); });
 
     const loadGameState = () => {
         const savedState = localStorage.getItem('aotGameState');
@@ -743,8 +776,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    function clampInt(n, min, max) { return Math.max(min, Math.min(max, parseInt(n, 10))); }
-    // --- helpers usati sopra (aggiungili se non già presenti) ---
     function clampInt(n, min, max) { return Math.max(min, Math.min(max, parseInt(n, 10))); }
     function safeString(v, fallback = '') { return (typeof v === 'string' && v.length ? v : fallback); }
     function defaultInitialHpFor(type) { return type === 'commander' ? 18 : 10; }
@@ -796,7 +827,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const moraleMax = db.settings?.moraleMax ?? 15;
         const xpMin = db.settings?.xpMin ?? 0;
         const xpMax = db.settings?.xpMax ?? 70;
-        const wallDefaultHp = db.settings?.wallDefaultHp;
+        const wallDefaultHp = db.settings?.wallDefaultHp ?? { maria: 15, rose: 5, sina: 3 };
 
         const moraleDefault = clampInt(db.settings?.moraleDefault ?? 15, moraleMin, moraleMax);
         const xpDefault = clampInt(db.settings?.xpDefault ?? 0, xpMin, xpMax);
@@ -956,11 +987,10 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     function renderGrid(container, rows = 8, cols = 6, occupancy = []) {
-        container.textContent = "";
-
-        // mappa (row,col) -> unitId
+        // mappa (row,col) -> unità, costruita una sola volta per render
         const occKey = (r, c) => `${r},${c}`;
-        const occMap = new Map(occupancy.map(s => [occKey(s.row, s.col), s.unitId]));
+        const occMap = new Map(occupancy.map(s => [occKey(s.row, s.col), s]));
+        const frag = document.createDocumentFragment();
 
         for (let r = 1; r <= rows; r++) {
             const rowEl = document.createElement("div");
@@ -971,17 +1001,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 const hex = createHexagon(r, c, occMap.get(occKey(r, c)));
                 rowEl.appendChild(hex);
             }
-            container.appendChild(rowEl);
+            frag.appendChild(rowEl);
         }
+        container.replaceChildren(frag);
     }
 
-    function createHexagon(row, col, unitId) {
+    function createHexagon(row, col, unit) {
         const hex = document.createElement("div");
         hex.className = "hexagon";
         hex.dataset.row = row;
         hex.dataset.col = col;
-
-        const unit = unitId ? new Map(gameState.spawns.map(u => [u.unitId, u])).get(unitId) : null;
 
         if (!unit) {
             hex.classList.add("is-empty");
@@ -996,7 +1025,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const circle = document.createElement("div");
             circle.className = "hex-circle";
             const img = document.createElement("img");
-            img.src = unit.img; img.alt = unit.name;
+            img.src = unit.img; img.alt = unit.name; img.decoding = 'async'; img.draggable = false;
             circle.appendChild(img);
 
             // titolo + sub
@@ -1151,6 +1180,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (left + rect.width > vw) left = mouseX - rect.width - offset;
         if (top + rect.height > vh) top = mouseY - rect.height - offset;
+        left = Math.max(4, left); top = Math.max(4, top);
 
         elements.hexTooltip.style.left = left + "px";
         elements.hexTooltip.style.top = top + "px";
@@ -1174,7 +1204,7 @@ document.addEventListener('DOMContentLoaded', () => {
         startMissionTimer();
 
         const setupPopup = (openBtn, closeBtn, popupEl) => {
-            if (openBtn) openBtn.addEventListener('click', () => popupEl.classList.add('show'));
+            if (openBtn) openBtn.addEventListener('click', () => { popupEl.classList.add('show'); renderOpenPopupLists(); });
             if (closeBtn) closeBtn.addEventListener('click', () => popupEl.classList.remove('show'));
         };
         setupPopup(elements.openRecruitsPopupBtn, elements.closeRecruitsPopupBtn, elements.recruitsPopup);
