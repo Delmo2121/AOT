@@ -3,7 +3,8 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="color-scheme" content="dark">
     <link rel="manifest" href="./manifest.json">
     <meta name="theme-color" content="#111827">
     <title>Tracker Gioco da Tavolo - AoT</title>
@@ -13,18 +14,8 @@
         rel="stylesheet">
     <link rel="stylesheet" href="style.css">
     <link rel="icon" type="image/png" sizes="32x32" href="./favicon.png">
-
-    <link href='https://fonts.googleapis.com/css?family=Raleway:300' rel='stylesheet' type='text/css'>
+    <script src="script.js" defer></script>
 </head>
-<script>
-    if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-            navigator.serviceWorker.register('./sw.js')
-                .then(() => console.log('Service Worker registrato'))
-                .catch(err => console.error('SW registration failed:', err));
-        });
-    }
-</script>
 
 <body>
 
@@ -37,7 +28,7 @@
                 <div class="header-controls">
                     <div class="mission-counter">
                         <span id="mission-count">Missione #1</span>
-                        <span id="mission-timer">20:00</span>
+                        <span id="mission-timer" role="timer" aria-label="Tempo rimanente">20:00</span>
                     </div>
                     <button id="reset-game-btn" class="btn btn-reset">Reset</button>
                 </div>
@@ -114,14 +105,14 @@
                                     <button class="roll-dice-btn" data-sides="4" data-count="5">5</button>
                                 </div>
                             </div>
-                            <div id="dice-result-area">
+                            <div id="dice-result-area" aria-live="polite">
                                 <p>Risultati...</p>
                             </div>
                         </div>
                     </div>
                     <div class="grid-item log-box">
                         <h2 class="grid-item-title">Cronologia Eventi</h2>
-                        <div id="log-entries"></div>
+                        <div id="log-entries" role="log" aria-label="Cronologia eventi"></div>
                     </div>
                 </div>
 
@@ -130,7 +121,7 @@
                     <div class="grid-item stats-box">
                         <h3 class="stats-title">Morale</h3>
                         <div class="slider-value-container">
-                            <input type="range" id="morale" min="0" max="15" value="15">
+                            <input type="range" id="morale" min="0" max="15" value="15" aria-label="Morale">
                             <span id="morale-value">15</span>
                         </div>
                         <p id="morale-description"></p>
@@ -138,7 +129,7 @@
                     <div class="grid-item stats-box">
                         <h3 class="stats-title">Esperienza</h3>
                         <div class="slider-value-container">
-                            <input type="range" id="xp" min="0" max="70" value="0">
+                            <input type="range" id="xp" min="0" max="70" value="0" aria-label="Esperienza">
                             <span id="xp-value">Livello 1 (XP: 0)</span>
                         </div>
                         <p id="xp-bonuses"></p>
@@ -157,10 +148,10 @@
     </div>
 
     <!-- POPUPS -->
-    <div id="recruits-popup" class="popup">
+    <div id="recruits-popup" class="popup" role="dialog" aria-modal="true" aria-label="Reclute">
         <div class="popup-content">
             <div class="popup-header">
-                <h2>Reclute</h2><button class="close-button" id="close-recruits-popup">&times;</button>
+                <h2>Reclute</h2><button class="close-button" id="close-recruits-popup" type="button" aria-label="Chiudi">&times;</button>
             </div>
             <div class="unit-list-container">
                 <ul id="recruits-list"></ul>
@@ -168,11 +159,11 @@
         </div>
     </div>
 
-    <div id="grid-popup" class="popup">
+    <div id="grid-popup" class="popup" role="dialog" aria-modal="true" aria-label="Griglia di combattimento">
         <div id="tooltip"></div>
-        <div class="popup-content">
+        <div class="popup-content popup-grid">
             <div class="popup-header">
-                <h2>Griglia Combattimento</h2><button class="close-button" id="close-grid-popup">&times;</button>
+                <h2>Griglia Combattimento</h2><button class="close-button" id="close-grid-popup" type="button" aria-label="Chiudi">&times;</button>
             </div>
             <div class="grid-container">
                 <div class="wrapper">
@@ -183,17 +174,17 @@
         </div>
     </div>
 
-    <div id="commanders-popup" class="popup">
+    <div id="commanders-popup" class="popup" role="dialog" aria-modal="true" aria-label="Comandanti">
         <div class="popup-content">
             <div class="popup-header">
-                <h2>Comandanti</h2><button class="close-button" id="close-commanders-popup">&times;</button>
+                <h2>Comandanti</h2><button class="close-button" id="close-commanders-popup" type="button" aria-label="Chiudi">&times;</button>
             </div>
             <div class="unit-list-container">
                 <ul id="commanders-list"></ul>
             </div>
         </div>
     </div>
-    <div id="reset-confirm-modal" class="confirm-modal">
+    <div id="reset-confirm-modal" class="confirm-modal" role="alertdialog" aria-modal="true" aria-label="Conferma reset">
         <div class="confirm-modal-content">
             <p>Sei sicuro di voler resettare l'intera partita?</p>
             <div class="confirm-modal-buttons"><button id="cancel-reset-btn" class="btn">Annulla</button><button
@@ -204,7 +195,7 @@
 
 
     <!-- EVENT CARD POPUP -->
-    <div id="event-card-popup" class="popup">
+    <div id="event-card-popup" class="popup" role="dialog" aria-modal="true" aria-label="Carta evento">
         <div class="event-card">
             <h2 id="event-card-title" class="event-card-title"></h2>
             <div id="event-card-description" class="event-card-description"></div>
@@ -217,7 +208,15 @@
         </div>
     </div>
 
-    <script src="script.js"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(() => console.log('Service Worker registrato'))
+                    .catch(err => console.error('SW registration failed:', err));
+            });
+        }
+    </script>
 </body>
 
 </html>
